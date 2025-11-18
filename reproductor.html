@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reproductor de TV</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: #000;
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            width: 100%;
+            max-width: 1280px;
+            background: #1a1a1a;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        }
+        
+        .header {
+            background: #2d2d2d;
+            padding: 15px 20px;
+            color: #fff;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 18px;
+            font-weight: normal;
+        }
+        
+        .player-wrapper {
+            position: relative;
+            width: 100%;
+            padding-top: 56.25%; /* 16:9 aspect ratio */
+            background: #000;
+        }
+        
+        #videoPlayer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        
+        .controls {
+            padding: 15px 20px;
+            background: #2d2d2d;
+            color: #fff;
+            text-align: center;
+        }
+        
+        .error {
+            color: #ff4444;
+            padding: 20px;
+            text-align: center;
+            display: none;
+        }
+        
+        .loading {
+            color: #fff;
+            padding: 20px;
+            text-align: center;
+        }
+    </style>
+    <!-- HLS.js para reproducir streams HLS/M3U8 -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1 id="channelName">Reproductor de TV</h1>
+        </div>
+        <div class="player-wrapper">
+            <video id="videoPlayer" controls autoplay playsinline>
+                Tu navegador no soporta la reproducción de video HTML5.
+            </video>
+        </div>
+        <div class="error" id="errorMessage"></div>
+        <div class="loading" id="loadingMessage">Cargando stream...</div>
+        <div class="controls">
+            <p style="font-size: 12px; color: #aaa;">Reproductor HTML5 - Compatible con HLS/M3U8</p>
+        </div>
+    </div>
+
+    <script>
+        // Obtener URL del stream desde parámetros de la URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const streamUrl = urlParams.get('url');
+        const channelName = urlParams.get('name') || 'Canal de TV';
+
+        const video = document.getElementById('videoPlayer');
+        const errorDiv = document.getElementById('errorMessage');
+        const loadingDiv = document.getElementById('loadingMessage');
+        const channelNameDiv = document.getElementById('channelName');
+
+        // Mostrar nombre del canal
+        channelNameDiv.textContent = decodeURIComponent(channelName);
+
+        if (!streamUrl) {
+            showError('No se proporcionó URL del stream. Usa: ?url=TU_URL_AQUI');
+            return;
+        }
+
+        const decodedUrl = decodeURIComponent(streamUrl);
+
+        // Detectar si es un stream HLS (.m3u8)
+        if (decodedUrl.includes('.m3u8') || decodedUrl.includes('m3u8')) {
+            // Usar HLS.js para streams HLS
+            if (Hls.isSupported()) {
+                const hls = new Hls({
+                    enableWorker: true,
+                    lowLatencyMode: false,
+                    backBufferLength: 90
+                });
+                
+                hls.loadSource(decodedUrl);
+                hls.attachMedia(video);
+                
+                hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                    loadingDiv.style.display = 'none';
+                    video.play().catch(e => {
+                        console.log('Autoplay bloqueado:', e);
+                        showError('Haz clic en el video para reproducir (autoplay bloqueado)');
+                    });
+                });
+                
+                hls.on(Hls.Events.ERROR, function(event, data) {
+                    if (data.fatal) {
+                        switch(data.type) {
+                            case Hls.ErrorTypes.NETWORK_ERROR:
+                                showError('Error de red. Intentando reconectar...');
+                                hls.startLoad();
+                                break;
+                            case Hls.ErrorTypes.MEDIA_ERROR:
+                                showError('Error de media. Intentando recuperar...');
+                                hls.recoverMediaError();
+                                break;
+                            default:
+                                showError('Error fatal. Recarga la página.');
+                                hls.destroy();
+                                break;
+                        }
+                    }
+                });
+            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                // Safari soporta HLS nativamente
+                video.src = decodedUrl;
+                loadingDiv.style.display = 'none';
+                video.play().catch(e => {
+                    console.log('Autoplay bloqueado:', e);
+                });
+            } else {
+                showError('Tu navegador no soporta reproducción HLS. Usa Chrome, Firefox o Safari.');
+            }
+        } else {
+            // Stream directo (MP4, WebM, etc.)
+            video.src = decodedUrl;
+            loadingDiv.style.display = 'none';
+            video.play().catch(e => {
+                console.log('Autoplay bloqueado:', e);
+            });
+        }
+
+        video.addEventListener('loadeddata', function() {
+            loadingDiv.style.display = 'none';
+        });
+
+        video.addEventListener('error', function(e) {
+            showError('Error al cargar el video. Verifica que la URL del stream sea válida.');
+            console.error('Error de video:', e);
+        });
+
+        function showError(message) {
+            loadingDiv.style.display = 'none';
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+        }
+    </script>
+</body>
+</html>
+
